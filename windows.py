@@ -29,20 +29,28 @@ class SingleInstance:
             self.handle = None
 
 
-def startup_folder():
+def _user_folder(folder_id):
     if os.name != 'nt':
         return None
     path = ct.create_unicode_buffer(260)
-    # CSIDL_STARTUP is the current user's Startup folder, including redirection.
-    if ct.windll.shell32.SHGetFolderPathW(None, 7, None, 0, path) != 0:
+    if ct.windll.shell32.SHGetFolderPathW(None, folder_id, None, 0, path) != 0:
         return None
     return Path(path.value)
 
 
-class Startup:
-    """Manage only shortcuts created for this application."""
-    def __init__(self, folder, script):
-        self.path = folder / 'AI Meter HUD.lnk' if folder else None
+def startup_folder():
+    return _user_folder(7)  # CSIDL_STARTUP
+
+
+def desktop_folder():
+    return _user_folder(16)  # CSIDL_DESKTOPDIRECTORY, including redirected desktops
+
+
+class Shortcut:
+    """Create a Windows shortcut without replacing an existing file."""
+    def __init__(self, folder, script, name, description):
+        self.path = folder / name if folder else None
+        self.description = description
         self.script = script.resolve()
         self.executable = Path(sys.executable).with_name('pythonw.exe')
 
@@ -51,7 +59,7 @@ class Startup:
 
     def set_enabled(self, enabled):
         if self.path is None:
-            raise OSError('Startup folder unavailable')
+            raise OSError('Shortcut folder unavailable')
         if enabled == self.enabled():
             return
         if enabled and not (self.script.is_file() and self.executable.is_file()):
@@ -66,9 +74,9 @@ if ($env:HUD_CREATE -eq '1') {
     $link.TargetPath = $env:HUD_PYTHON
     $link.WorkingDirectory = $env:HUD_DIRECTORY
     $link.Arguments = $env:HUD_ARGUMENTS
-    $link.Description = 'AI Meter HUD startup'
+    $link.Description = $env:HUD_DESCRIPTION
     $link.Save()
-} elseif ($link.Description -ne 'AI Meter HUD startup' -or $link.Arguments -ne $env:HUD_ARGUMENTS) {
+} elseif ($link.Description -ne $env:HUD_DESCRIPTION -or $link.Arguments -ne $env:HUD_ARGUMENTS) {
     exit 2
 }
 """
@@ -78,19 +86,42 @@ if ($env:HUD_CREATE -eq '1') {
             link = Path(temp) / self.path.name if enabled else self.path
             env = {**os.environ, 'HUD_LINK': str(link), 'HUD_CREATE': str(int(enabled)),
                    'HUD_PYTHON': str(self.executable), 'HUD_DIRECTORY': str(self.script.parent),
-                   'HUD_ARGUMENTS': f'"{self.script}"'}
+                   'HUD_ARGUMENTS': f'"{self.script}"', 'HUD_DESCRIPTION': self.description}
             result = subprocess.run(
                 [str(shell), '-NoProfile', '-NonInteractive', '-Command', command],
                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=10,
             )
             if result.returncode:
-                raise OSError('Startup shortcut could not be verified')
+                raise OSError('Shortcut could not be verified')
             if enabled:
                 # On Windows rename is atomic and refuses to overwrite any existing file.
                 link.rename(self.path)
             else:
                 self.path.unlink()
+
+
+class Startup(Shortcut):
+    def __init__(self, folder, script):
+        super().__init__(folder, script, 'AI Meter HUD.lnk', 'AI Meter HUD startup')
+
+
+def offer_desktop_shortcut(state_dir, script, ask):
+    """Offer once per Windows user, including when the user declines."""
+    desktop = desktop_folder()
+    if desktop is None:
+        return
+    shortcut = Shortcut(desktop, script, 'Orbit.lnk', 'Open Orbit')
+    if shortcut.path.exists():
+        return
+    marker = state_dir / 'desktop-shortcut-prompted'
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        marker.touch(exist_ok=False)
+    except FileExistsError:
+        return
+    if ask():
+        shortcut.set_enabled(True)
 
 
 class NotifyIconData(ct.Structure):

@@ -1,14 +1,59 @@
 """Windows integration tests use a temporary directory, never the actual Startup folder."""
 import os
 import tempfile
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from windows import SingleInstance, Startup
+from windows import SingleInstance, Startup, offer_desktop_shortcut
 
 
 @unittest.skipUnless(os.name == 'nt', 'Windows integration')
 class TestWindows(unittest.TestCase):
+    def test_desktop_shortcut_created_once_after_consent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'Test Desktop'
+            state = Path(temp) / 'State'
+            script = Path(temp) / 'Test Orbit.py'
+            script.write_text('# test only')
+            ask = Mock(return_value=True)
+            with patch('windows.desktop_folder', return_value=folder):
+                offer_desktop_shortcut(state, script, ask)
+                link = folder / 'Orbit.lnk'
+                result = subprocess.run(
+                    ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+                     '$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:TEST_ORBIT_LINK); '
+                     '$link.TargetPath; $link.WorkingDirectory; $link.Arguments'],
+                    env={**os.environ, 'TEST_ORBIT_LINK': str(link)}, check=True, timeout=15,
+                    creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, text=True,
+                )
+                target, directory, arguments = result.stdout.splitlines()
+                self.assertEqual(Path(target), Path(sys.executable).with_name('pythonw.exe'))
+                self.assertEqual(Path(directory), Path(temp))
+                self.assertEqual(arguments, f'"{script.resolve()}"')
+                link.unlink()
+                offer_desktop_shortcut(state, script, ask)
+                ask.assert_called_once_with()
+                self.assertFalse(link.exists())
+
+    def test_decline_and_existing_desktop_shortcut(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            script = folder / 'test.py'
+            ask = Mock(return_value=False)
+            with patch('windows.desktop_folder', return_value=folder):
+                offer_desktop_shortcut(folder / 'state', script, ask)
+                offer_desktop_shortcut(folder / 'state', script, ask)
+                ask.assert_called_once_with()
+                link = folder / 'Orbit.lnk'
+                self.assertFalse(link.exists())
+                link.write_bytes(b'existing')
+                offer_desktop_shortcut(folder / 'other', script, ask)
+                ask.assert_called_once_with()
+                self.assertEqual(link.read_bytes(), b'existing')
+
     def test_duplicate_launch_and_release(self):
         first = SingleInstance()
         self.addCleanup(first.close)

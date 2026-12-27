@@ -9,6 +9,7 @@ import tkinter as tk
 import webbrowser
 from functools import lru_cache
 from pathlib import Path
+from tkinter import messagebox
 
 import claude_status
 import placement
@@ -808,6 +809,24 @@ class Hud:
         self.root.destroy()
 
 
+def prompt_for_shortcut(root):
+    def ask():
+        return messagebox.askyesno(
+            'Orbit', 'Create an Orbit shortcut on your desktop?',
+            parent=root, default=messagebox.NO,
+        )
+
+    try:
+        windows.offer_desktop_shortcut(
+            placement.position_path().parent, Path(__file__).with_name('ai_meter.py'), ask,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        messagebox.showwarning(
+            'Orbit', 'Could not set up the desktop shortcut. You can still open Orbit with Start_AI_Meter.bat.',
+            parent=root,
+        )
+
+
 def run(sources, demo=False, *, reset_reader=None):
     instance = None if demo else windows.SingleInstance()
     try:
@@ -816,6 +835,8 @@ def run(sources, demo=False, *, reset_reader=None):
         placement.enable_dpi_awareness()
         root = tk.Tk()
         Hud(root, sources, demo, reset_reader=reset_reader)
+        if not demo:
+            root.after_idle(prompt_for_shortcut, root)
         root.mainloop()
     finally:
         if instance:

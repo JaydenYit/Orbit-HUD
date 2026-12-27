@@ -1,4 +1,4 @@
-# Orbit 0.2.8 — Windows
+# Orbit 0.2.9 — Windows
 Orbit is a floating quota monitor for ChatGPT/Codex, Grok Bot and Claude Code.
 
 Download the source using **Code → Download ZIP**, then extract the ZIP before running a launcher.
@@ -10,6 +10,8 @@ Download the source using **Code → Download ZIP**, then extract the ZIP before
 4. For a source to populate, open/use its official app as described below. Refresh rereads local snapshots immediately; automatic reread runs every 60 seconds. A reread preserves the provider's observation time. Each provider runs independently. A read taking over five seconds is labeled **Slow read**, and the other providers continue updating. A long gap in the event loop triggers a fresh check.
 
 ## Using the widget
+
+On the first regular launch, Orbit asks whether to create **Orbit** on your desktop. Choose **Yes** to open the widget directly next time, or **No** to keep using the launcher. Orbit remembers your choice locally. Demo mode skips the prompt, and Orbit leaves an existing `Orbit.lnk` untouched. Keep the extracted folder in place so the shortcut can find the app.
 
 - Choose **5h**, **7d** or **Auto** beside Codex and Claude in the hover panel. Orbit saves each choice separately. Auto shows the lowest available remaining percentage. Grok Bot supplies one weekly window. A gray ring with a dash indicates unavailable usage, including when your selected window has expired.
 - Hover over the strip to see all windows, reset countdowns and snapshot ages. The final hour shows minutes and seconds, and the final minute shows seconds. A passed reset or cache expiry immediately removes that window from the ring. Move into the panel to use its controls. It closes about 320 ms after the pointer leaves both surfaces.
