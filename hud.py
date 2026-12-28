@@ -92,7 +92,8 @@ class Hud:
         if reset_reader and not demo:
             self.reset_state = Refresh({codex.NAME: reset_reader}, interval=300)
         self.reset_view = False
-        self.readings = self.refresh_state.readings
+        self.readings = self.refresh_state.readings.copy()
+        self.live_quota = None
         self.timer = None
         self.pinned = True
         self.drag = None
@@ -605,6 +606,8 @@ class Hud:
             for index, meter in enumerate(reading.meters):
                 title, marker, quota, detail = self.rows[name, index]
                 remaining, text = describe(meter, now)
+                if name == grok.NAME and 'refresh source' in text:
+                    text = text.replace('refresh source', 'Grok Bot → Settings → Usage')
                 shown = meter.label == choice if choice else selected is not None and meter.label == selected[1]
                 previous = self.row_values.get((name, index))
                 if previous != (remaining, shown):
@@ -761,13 +764,46 @@ class Hud:
         menu.tk_popup(event.x_root, event.y_root)
 
     def refresh(self):
-        self.refresh_state.request(time.time())
+        now = time.time()
+        self.refresh_state.request(now)
+        if self.reset_state and self.monitoring_resets():
+            self.reset_state.request(now)
         self.root.after_cancel(self.timer)
         self.timer = self.root.after(0, self.tick)
+
+    def monitoring_resets(self):
+        return self.reset_view or (self.history is not None and self.history.reset_alerts)
+
+    def update_quota(self, now, completed):
+        """Reuse the quota from the existing reset check without another CLI call."""
+        self.readings.update(self.refresh_state.readings)
+        if not self.reset_state:
+            return completed
+        if not self.monitoring_resets():
+            self.live_quota = None
+            return []
+        updates = self.reset_state.advance(now)
+        for reading in updates:
+            if reading.meters:
+                self.live_quota = reading
+                # Check at the reset boundary if it comes before the next poll.
+                for meter in reading.meters:
+                    if meter.reset and now < meter.reset < self.reset_state.next_due:
+                        self.reset_state.next_due = meter.reset
+            elif reading.saved_resets is not None:
+                self.live_quota = None
+        current = codex.preferred_quota(self.readings[codex.NAME], self.live_quota, now)
+        self.readings[codex.NAME] = current
+        if updates or any(r.provider == codex.NAME for r in completed):
+            completed[:] = [r for r in completed if r.provider != codex.NAME]
+            if current.meters:
+                completed.append(current)
+        return updates
 
     def tick(self):
         now = time.time()
         completed = self.refresh_state.advance(now)
+        reset_updates = self.update_quota(now, completed)
         if self.history and completed:
             alerts = []
             try:
@@ -780,10 +816,6 @@ class Hud:
                 if self.expanded and self.settings_view:
                     self.draw_details()
         self.update_strip(now)
-        reset_updates = completed
-        monitoring = self.reset_view or (self.history and self.history.reset_alerts)
-        if self.reset_state:
-            reset_updates = self.reset_state.advance(now) if monitoring else []
         if self.history and self.history.reset_alerts:
             try:
                 for reading in reset_updates:
@@ -805,7 +837,8 @@ class Hud:
 
         # Poll promptly while reads are active, then fall back to a one-second clock.
         pending = self.refresh_state.pending.keys() - self.refresh_state.slow_sources(now)
-        if monitoring and self.reset_state and self.reset_state.pending and not self.reset_state.slow_sources(now):
+        if (self.monitoring_resets() and self.reset_state and self.reset_state.pending
+                and not self.reset_state.slow_sources(now)):
             pending.add(codex.NAME)
         delay = min(0.08 if pending else 1.0, self.refresh_state.next_due - now)
         for reading in self.readings.values():

@@ -1,4 +1,4 @@
-# Orbit 0.3.1 — Windows
+# Orbit 0.3.2 — Windows
 Orbit is a floating quota monitor for ChatGPT/Codex, Grok Bot and Claude Code.
 
 Download the source using **Code → Download ZIP**, then extract the ZIP before running a launcher.
@@ -26,6 +26,12 @@ Open **Chat** in the usage panel or right-click the strip and choose **Codex & C
 
 Opening Orbit, opening Chat and refreshing quotas never start a conversation. Chat uses the installed Codex and Claude Code executables on PATH. On Windows, Orbit can also find the CLI bundled with the Codex desktop app. It runs in an empty temporary folder with tools restricted. The timeline stays in memory until you clear it or quit Orbit. Closing the chat window hides it. **Stop** cancels a pending request locally, which may already have used quota. Demo mode has no chat.
 
+## Keeping quota readings current
+
+With Codex reset alerts enabled, Orbit reuses the quota returned by the signed-in Codex App Server. It checks at the next reset if that comes before the regular five-minute check. **Refresh** also requests an update while alerts are enabled. A failed check leaves the previous reading usable only until its normal expiry. With alerts off, the standard mode uses recent local Codex activity outside the Resets panel.
+
+After a Grok Bot reset, open **Grok Bot → Settings → Usage** to update the desktop cache. Orbit rereads it within a minute or when you click **Refresh**.
+
 ## Free one-time resets
 
 Open **Resets** in the hover panel. Orbit uses the signed-in Codex App Server's read-only `account/rateLimits/read` query when the panel opens and every five minutes while reset alerts are enabled. The result reports the available count and any expiration dates the service supplies. Dates use the PC's local time. The count can be known when individual dates are missing. Orbit never redeems resets. The normal quota countdowns remain in **Usage**. [Codex App Server](https://learn.chatgpt.com/docs/app-server) · [Banked resets](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex)
@@ -39,7 +45,7 @@ The Claude Code and Grok Bot local sources do not supply a saved-reset balance. 
 Open **Settings** in the hover panel. Low-quota alerts and startup start off.
 
 - **Low-quota alerts** sends a silent Windows notification when a fresh reading crosses the threshold from above. The default is 15% remaining. Use **−** and **+** to adjust it by 5 points. The first reading establishes a baseline. Each window can trigger once per reset cycle, including across restarts. Windows controls notification visibility.
-- **Start with Windows** creates a current-user Startup shortcut for the local widget. Turning it off removes the shortcut for this installation. The shortcut starts the standard local mode. Keep the source folder in place while enabled. A second launch exits when the real widget is already running.
+- **Start with Windows** creates a current-user Startup shortcut for the local widget. Turning it off removes the shortcut for this installation. The shortcut starts Orbit with the standard refresh settings. Keep the source folder in place while enabled. A second launch exits when the real widget is already running.
 - Demo mode disables history, notifications and startup changes.
 
 ## History and forecasts
@@ -48,10 +54,10 @@ Open **History** in the detail panel. The chart shows up to 120 recent samples p
 
 Repeated reads of the same observation count once. Stale, expired, future-dated and demo readings are excluded. A positive burn rate requires at least two observations, five minutes apart, within the same verified account context and reset cycle. The rate uses up to six hours of data since the last decrease and is shown in percentage points per hour (pp/h). Estimated exhaustion is shown only when the projected time falls before the reset.
 
-Local Codex events lack an account marker. To enable account-aware Codex forecasting, explicitly launch `python ai_meter.py --codex-live`. This runs the installed Codex App Server for each refresh and lets the CLI contact its own service using its existing sign-in. The default Codex quota reader uses local snapshots. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+Codex forecasts use App Server readings with a verified account marker. With reset alerts enabled, Orbit can use those readings for history. To query the signed-in App Server at every refresh, launch `python ai_meter.py --codex-live`. Local Codex events lack an account marker. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 
 ## What the numbers mean
-- **ChatGPT/Codex:** quota windows from recent local Codex session events (not every ChatGPT web-chat model's allowance). Use Codex normally so a new event is written. Sources: `$CODEX_HOME/sessions` or `%USERPROFILE%\.codex\sessions`. Only reads recent log tails and projects quota numbers, not prompts or responses. Does not distinguish accounts sharing one Codex home.
+- **ChatGPT/Codex:** quota windows from recent local Codex session events or the signed-in App Server (not every ChatGPT web-chat model's allowance). Use Codex normally so a new event is written. Sources: `$CODEX_HOME/sessions` or `%USERPROFILE%\.codex\sessions`. Only reads recent log tails and projects quota numbers, not prompts or responses. Does not distinguish accounts sharing one Codex home.
 - **Grok Bot:** weekly allowance from the official Grok Bot desktop app's local `sand-client-persistence` cache, not Grok Build. Open Grok Bot and its usage screen to refresh. Default `%APPDATA%\Grok Bot\sand-client-persistence`. Only weekly Bot blobs are opened. The version 3 reader uses `value.reading.usage`, checks team consistency, and honors `readAtMs` and `expiresAtMs`. The older flat version 1 format uses file modification time. Does not open `sand-secrets.json`. Multiple account caches are intentionally not guessed: select the proper exact filename via `python ai_meter.py --grok-cache-file NAME.blob`. When the cache is missing or ambiguous, Orbit shows the weekly quota as unavailable. [Grok Bot plan details](https://docs.grok.com/x-subscription/grok-bot)
 - **Claude Code:** the signed-in CLI supplies the five-hour and seven-day subscription windows. The local account-matched cache remains available as a fallback. A custom `--claude-config` path uses only that file.
 - Percentages are **remaining**, i.e. 100 - reported percent used. Snapshot age is shown; at 1 hour it is marked stale, at 24 hours or when a known reset passes the number is hidden until another snapshot arrives. A missing value is never treated as zero usage.

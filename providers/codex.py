@@ -8,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .model import Reading, SavedResets, meter, stamp
+from .model import Reading, SavedResets, describe, is_fresh, meter, stamp
 
 NAME = 'ChatGPT / Codex'
 TAIL_BYTES = 4 * 1024 * 1024
@@ -128,6 +128,18 @@ def read_codex(home):
             newest = meters
     note = 'Local Codex snapshot; run a task to update.' if newest else 'No quota snapshot yet. Run a Codex task.'
     return Reading(newest, note, NAME)
+
+
+def preferred_quota(local, live, now):
+    """Keep one coherent snapshot and prefer current windows over expired ones."""
+    if not live or not live.meters:
+        return local
+
+    def priority(reading):
+        valid = [m.observed for m in reading.meters if describe(m, now)[0] is not None]
+        return (any(is_fresh(m, now) for m in reading.meters), len(valid), max(valid, default=0))
+
+    return max((live, local), key=priority)
 
 
 def server_windows(result, observed):
