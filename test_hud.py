@@ -1,9 +1,12 @@
 """Regression tests for the compact widget and monitor placement."""
 import tempfile
 import time
+import tkinter as tk
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from chat import ChatWindow
 from hud import summary
 from placement import WorkArea, load_position, save_position
 from providers.model import Meter, Reading
@@ -36,6 +39,49 @@ class TestSummary(unittest.TestCase):
         now = time.time()
         reading = Reading((Meter('Weekly', 100, now + 1000, now),))
         self.assertEqual(summary(reading, now)[0], 0)
+
+
+class TestChat(unittest.TestCase):
+    def test_explicit_handoff_only(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('Tk display unavailable')
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        view = ChatWindow(root, WorkArea(0, 0, 800, 800), round)
+        with patch('chat.relay.reply', side_effect=['  First reply\n第二行 ', 'Review']) as reply:
+            view.show()
+            root.update()
+            reply.assert_not_called()
+            view.draft.insert('1.0', '  Question\n')
+            view.buttons['Codex'].invoke()
+            view.buttons['Claude'].invoke()
+            self.wait_for_reply(root, view)
+            reply.assert_called_once()
+            self.assertEqual(reply.call_args.args[:2], ('Codex', '  Question\n'))
+            view.hide()
+            view.show()
+            root.update()
+            reply.assert_called_once()
+            view.forward.invoke()
+            self.wait_for_reply(root, view)
+            self.assertEqual(reply.call_count, 2)
+            self.assertEqual(reply.call_args.args[:2], ('Claude', '  First reply\n第二行 '))
+            timeline = view.timeline.get('1.0', 'end')
+            self.assertIn('Codex → Claude\n  First reply\n第二行 ', timeline)
+            self.assertIn('Claude → You\nReview', timeline)
+            view.clear.invoke()
+            self.assertFalse(view.timeline.get('1.0', 'end-1c'))
+            view.forward.invoke()
+            self.assertEqual(reply.call_count, 2)
+
+    def wait_for_reply(self, root, view):
+        deadline = time.monotonic() + 3
+        while view.pending and time.monotonic() < deadline:
+            root.update()
+            time.sleep(0.01)
+        self.assertIsNone(view.pending)
 
 
 class TestPlacement(unittest.TestCase):

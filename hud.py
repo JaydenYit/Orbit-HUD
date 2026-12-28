@@ -12,6 +12,7 @@ from pathlib import Path
 from tkinter import messagebox
 
 import claude_status
+import chat
 import placement
 import windows
 from history import History
@@ -85,6 +86,7 @@ class Hud:
     def __init__(self, root, sources, demo=False, *, reset_reader=None):
         self.root = root
         self.demo = demo
+        self.chat = None
         self.refresh_state = Refresh(sources)
         self.reset_state = None
         if reset_reader and not demo:
@@ -137,6 +139,7 @@ class Hud:
         self.details.pack(fill='both', expand=True)
         self.details.bind('<Button-3>', self.context_menu)
         actions = {
+            'chat': self.open_chat,
             'close': self.close, 'refresh': self.refresh, 'pin': self.toggle_pin,
             'resets': self.show_resets, 'reset-alerts': self.toggle_reset_alerts,
             'claude-resets': lambda: webbrowser.open('https://claude.ai/settings/usage'),
@@ -313,6 +316,8 @@ class Hud:
             y += self.px(5)
         c.create_line(margin, y, end, y, fill=LINE)
         self.action('refresh', 'Refresh', margin + self.px(46), y + self.px(27), 92)
+        if not self.demo:
+            self.action('chat', 'Chat', margin + self.px(142), y + self.px(27), 76)
         self.action('pin', 'On top ✓' if self.pinned else 'On top',
                     end - self.px(48), y + self.px(27), 96)
         self.update_details(time.time())
@@ -736,10 +741,20 @@ class Hud:
         if self.expanded:
             self.details.itemconfigure('pin-label', text='On top ✓' if self.pinned else 'On top')
 
+    def open_chat(self):
+        if self.demo:
+            return
+        self.collapse()
+        if self.chat is None:
+            self.chat = chat.ChatWindow(self.root, self.area, self.px)
+        self.chat.show()
+
     def context_menu(self, event):
         self.collapse()
         menu = tk.Menu(self.root, tearoff=False)
         menu.add_command(label='Refresh', command=self.refresh)
+        if not self.demo:
+            menu.add_command(label='Codex & Claude chat', command=self.open_chat)
         menu.add_command(label='Unpin' if self.pinned else 'Always on top', command=self.toggle_pin)
         menu.add_separator()
         menu.add_command(label='Quit Orbit', command=self.close)
@@ -803,6 +818,8 @@ class Hud:
         self.timer = self.root.after(max(1, math.ceil((delay - elapsed) * 1000)), self.tick)
 
     def close(self, event=None):
+        if self.chat:
+            self.chat.stop()
         self.notifications.close()
         if self.history:
             self.disable_history()

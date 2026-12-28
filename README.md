@@ -1,4 +1,4 @@
-# Orbit 0.2.9 — Windows
+# Orbit 0.3.0 — Windows
 Orbit is a floating quota monitor for ChatGPT/Codex, Grok Bot and Claude Code.
 
 Download the source using **Code → Download ZIP**, then extract the ZIP before running a launcher.
@@ -19,6 +19,12 @@ On the first regular launch, Orbit asks whether to create **Orbit** on your desk
 - Select **On top** to toggle pinning. Use **Refresh** to reread the sources. Close with **×** or right-click the strip and select **Quit Orbit**. The right-click menu also offers refresh and pinning.
 
 The widget uses the Python standard library and reads local files. Claude Code refreshes through its signed-in CLI. The Resets panel, optional Codex diagnostic and live mode let the installed CLI contact its own service. Orbit reads no API keys or browser cookies and sends no telemetry. Claude quota checks send no model prompt. It stores local quota observations and never copies credentials. Orbit runs from Python source.
+
+## Codex and Claude chat
+
+Open **Chat** in the usage panel or right-click the strip and choose **Codex & Claude chat**. Type a question and choose **Ask Codex** or **Ask Claude**. Read the reply, then choose **Send to Claude** or **Send to Codex** to forward exactly that reply. Each click starts one independent turn using the receiving CLI's signed-in account and quota. Include enough context in the reply for the other agent to understand it. The receiving provider processes the text you send. Review it for sensitive information before forwarding.
+
+Opening Orbit, opening Chat and refreshing quotas never start a conversation. Chat uses the installed Codex and Claude Code executables on PATH. It runs in an empty temporary folder with tools restricted. The timeline stays in memory until you clear it or quit Orbit. Closing the chat window hides it. **Stop** cancels a pending request locally, which may already have used quota. Demo mode has no chat.
 
 ## Free one-time resets
 

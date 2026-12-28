@@ -1,1 +1,1 @@
-"""Read-only quota adapters for AI Meter HUD."""
+"""Orbit quota readers and explicitly requested chat turns."""
