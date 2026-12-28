@@ -1,6 +1,8 @@
 """Sanitized regression fixtures for provider formats observed on Windows."""
 import base64
 import json
+import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -21,6 +23,20 @@ class TestCodex(unittest.TestCase):
         self.session = self.root / 'sessions' / '2026' / '12' / '27'
         self.session.mkdir(parents=True)
         self.now = time.time()
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows app package')
+    def test_desktop_cli_without_path(self):
+        cli = self.root / 'app' / 'resources' / 'codex.exe'
+        cli.parent.mkdir(parents=True)
+        cli.touch()
+        with patch('providers.codex.shutil.which', return_value=None), \
+                patch('providers.codex.subprocess.run') as lookup:
+            lookup.return_value.stdout = (str(self.root) + '\r\n').encode()
+            self.assertEqual(codex.cli_path(), str(cli))
+            lookup.return_value.stdout = b''
+            self.assertIsNone(codex.cli_path())
+            lookup.side_effect = subprocess.TimeoutExpired('lookup', 8)
+            self.assertIsNone(codex.cli_path())
 
     def event(self, observed, bucket='codex'):
         return {

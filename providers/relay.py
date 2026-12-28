@@ -8,6 +8,8 @@ import tempfile
 import threading
 import time
 
+from . import codex
+
 TIMEOUT = 120
 _REMOVE = {
     'OPENAI_API_KEY', 'CODEX_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN',
@@ -56,7 +58,7 @@ def reply(provider: str, message: str, cancel: threading.Event) -> str:
         raise RuntimeError('A supported provider and nonempty message are required.')
     if cancel.is_set():
         raise RuntimeError('Request cancelled.')
-    executable = shutil.which(provider.lower())
+    executable = codex.cli_path() if provider == 'Codex' else shutil.which('claude')
     # Windows batch wrappers can invoke a shell even with shell=False.
     if not executable or (os.name == 'nt' and not executable.lower().endswith('.exe')):
         raise RuntimeError('Provider CLI unavailable.')

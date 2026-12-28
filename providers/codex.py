@@ -18,6 +18,28 @@ def default_path():
     return Path(os.environ.get('CODEX_HOME', Path.home() / '.codex'))
 
 
+def cli_path():
+    """Resolve the CLI even when Explorer did not inherit Codex Desktop's PATH."""
+    executable = shutil.which('codex.exe' if os.name == 'nt' else 'codex')
+    if executable or os.name != 'nt':
+        return executable
+    shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    try:
+        result = subprocess.run(
+            [str(shell), '-NoProfile', '-NonInteractive', '-Command',
+             '(Get-AppxPackage -Name OpenAI.Codex).InstallLocation'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW, timeout=8, check=True,
+        )
+        location = Path(result.stdout.decode().strip())
+        bundled = location / 'app' / 'resources' / 'codex.exe'
+        if location.is_absolute() and bundled.is_file():
+            return str(bundled)
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return None
+
+
 def window_label(minutes, default):
     if isinstance(minutes, bool) or not isinstance(minutes, (int, float)):
         return default
@@ -154,7 +176,7 @@ def saved_resets(result):
 def read_server(home):
     """Read quota and saved resets. The CLI owns authentication and transport."""
     unavailable = Reading(note='Codex App Server quota unavailable.', provider=NAME)
-    executable = shutil.which('codex')
+    executable = cli_path()
     if not executable or not home.is_dir():
         return unavailable
     requests = [
